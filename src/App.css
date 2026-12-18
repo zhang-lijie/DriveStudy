@@ -1078,12 +1078,11 @@ body { margin: 0; min-width: 320px; min-height: 100vh; }
   max-width: none;
 }
 
-/* inline-flex 的 min-content 是整行宽度，flex: 1 的 nav 收缩后 tabs 仍按内容
-   宽度绘制，溢出部分会压在设置按钮上；width: 0 把最小内容宽清零，
-   让 tabs 收缩进 nav，窄屏时靠 nav 横向滚动。 */
+/* 窄屏时 tabs 保持自然宽度（min-content = 整行），超出部分由 nav 裁切滚动；
+   若把 tabs 压进 nav 宽度，轨道（bg-black/5）只包裹可见部分，选中项滚出后
+   高亮胶囊会落在轨道外面。flex-shrink 允许 nav 收缩，min-width 兜底。 */
 .main-nav [data-glass-host] {
-  width: 0;
-  min-width: 100%;
+  min-width: 0;
 }
 
   .question-card { padding: 18px 14px; }

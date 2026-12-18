@@ -608,6 +608,13 @@ export function GlassLens({ value, orientation, disabled = false }: GlassLensPro
     root.addEventListener('pointerdown', onDown)
     root.addEventListener('keydown', onKey, { capture: true })
     root.addEventListener('dragstart', onDragStart)
+    // 容器所在的滚动区滚动时（事件冒泡到 root 的祖先），lens 的画布位置随 root
+    // 的 getBoundingClientRect 变化，但尺寸不变，ResizeObserver 不会触发；
+    // 这里重测一次，让高亮胶囊跟着选项走。
+    const onScroll = () => {
+      if (!active) sync(false)
+    }
+    root.parentElement?.addEventListener('scroll', onScroll, { passive: true, capture: true })
     const touchAction = root.style.touchAction
     syncOrientation()
     const mo = new MutationObserver(() => syncOrientation())
@@ -632,6 +639,7 @@ export function GlassLens({ value, orientation, disabled = false }: GlassLensPro
       root.removeEventListener('pointerdown', onDown)
       root.removeEventListener('keydown', onKey, { capture: true })
       root.removeEventListener('dragstart', onDragStart)
+      root.parentElement?.removeEventListener('scroll', onScroll, { capture: true })
       removeEventListener('pointermove', onMove)
       removeEventListener('pointerup', onUp)
       removeEventListener('pointercancel', onUp)
