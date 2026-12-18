@@ -74,8 +74,13 @@ export function AudioPlayer({
         onAutoPlayComplete?.();
       });
 
+      // 用户手动播放（含被拦截后点播放按钮）时清掉提示。
+      const onPlay = () => setPlaybackMessage('');
+      audio.addEventListener('play', onPlay);
+
       return () => {
         active = false;
+        audio.removeEventListener('play', onPlay);
         audio.pause();
       };
     }
@@ -92,6 +97,12 @@ export function AudioPlayer({
     setPlaybackKey(playKey);
     setPlaybackMessage('');
     speakText(speechText?.trim() ?? '', onAutoPlayComplete);
+  }
+  // 音频路径没有 needsAutoSpeech 那一次清理：换题（playKey 变化）时
+  // 同步清掉上一题留下的提示（如"无法自动播放"），避免挂到新题下面。
+  if (playbackKey !== playKey && !shouldAutoSpeak) {
+    setPlaybackKey(playKey);
+    setPlaybackMessage('');
   }
 
   if (!src && !speechText?.trim()) return null;
