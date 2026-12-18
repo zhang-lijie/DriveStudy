@@ -200,7 +200,19 @@ body { margin: 0; min-width: 320px; min-height: 100vh; }
 }
 
 .settings-backdrop {
-  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 24;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: var(--scrim);
+  animation: backdrop-in 160ms ease-out;
+}
+
+@keyframes backdrop-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 .settings-panel-header {
@@ -1042,16 +1054,6 @@ body { margin: 0; min-width: 320px; min-height: 100vh; }
     flex: 0 0 auto;
   }
   .study-shell { padding-bottom: 32px; }
-  .settings-backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: 24;
-    display: block;
-    width: 100%;
-    height: 100%;
-    border: 0;
-    background: var(--scrim);
-  }
   .settings-panel {
     position: fixed;
     top: auto;
