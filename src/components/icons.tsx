@@ -2,6 +2,22 @@
  * 应用内图标：与 glass-tabs 的 `[&_svg]:size-4` 保持一致，
  * 具体尺寸由使用处的工具类决定。
  */
+export function CheckIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2.4}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M4.5 12.75 10 18 19.5 6.75" />
+    </svg>
+  );
+}
+
 export function SettingsIcon() {
   return (
     <svg

@@ -12,7 +12,7 @@ import { PracticeNavigation, type PracticeList } from './components/PracticeNavi
 import { SettingsPanel } from './components/SettingsPanel';
 import { QuestionOptions } from './components/QuestionOptions';
 import { GlassButton, GlassCard } from '@/components/liquid-glass';
-import { SettingsIcon } from '@/components/icons';
+import { CheckIcon, SettingsIcon } from '@/components/icons';
 import { ExamScreen } from './features/exam/ExamScreen';
 import { clearExamSession, loadExamSession } from './features/exam/examSession';
 import { SpecialPracticePicker } from './features/practice/SpecialPracticePicker';
@@ -673,7 +673,9 @@ function App() {
           <GlassButton
             size="lg"
             material="tinted"
-            className="w-full rounded-xl bg-blue-600 text-white"
+            className={`submit-button bg-blue-600 text-white${selectedIds.length > 0 ? ' ready' : ''}`}
+            icon={<CheckIcon />}
+            iconPosition="start"
             onClick={submitAnswer}
             disabled={selectedIds.length === 0}
           >

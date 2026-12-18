@@ -790,7 +790,23 @@ body { margin: 0; min-width: 320px; min-height: 100vh; }
 
 .submit-button {
   width: 100%;
-  margin-top: 18px;
+  margin-top: 22px;
+  /* 玻璃就绪后宿主阴影被清掉，由这里补回蓝色投影作为可用态提示。 */
+  box-shadow: 0 10px 26px rgba(37, 99, 235, 0.28);
+  transition: box-shadow 180ms ease, opacity 180ms ease;
+}
+
+.submit-button.ready {
+  box-shadow: 0 12px 32px rgba(37, 99, 235, 0.45);
+}
+
+.submit-button.ready:hover {
+  box-shadow: 0 14px 36px rgba(37, 99, 235, 0.55);
+}
+
+.submit-button svg {
+  width: 18px;
+  height: 18px;
 }
 
 .answer-feedback {
