@@ -112,14 +112,27 @@ body { margin: 0; min-width: 320px; min-height: 100vh; }
 
 .top-actions {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   gap: 10px;
+  /* 与 GlassTabs（p-1 + h-8 选项）同高，让设置按钮与菜单在一条线上。 */
+  height: 40px;
+}
+
+.settings-toggle svg {
+  width: 16px;
+  height: 16px;
 }
 
 .main-nav {
   position: relative;
   flex: 1;
   min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.main-nav::-webkit-scrollbar {
+  display: none;
 }
 
 .empty-state-card {
@@ -471,6 +484,22 @@ body { margin: 0; min-width: 320px; min-height: 100vh; }
 .progress-row strong {
   color: var(--text);
   font-variant-numeric: tabular-nums;
+}
+
+.change-chapter-button {
+  padding: 4px 12px;
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 700;
+  transition: border-color 150ms ease, color 150ms ease;
+}
+
+.change-chapter-button:hover {
+  border-color: var(--accent-line);
+  color: var(--accent-strong);
 }
 
 .special-practice-picker {
@@ -985,19 +1014,14 @@ body { margin: 0; min-width: 320px; min-height: 100vh; }
   .top-bar h1 { font-size: 24px; }
   .brand-mark { width: 40px; height: 40px; flex: 0 0 40px; font-size: 19px; border-radius: 12px; }
   .top-bar .eyebrow { letter-spacing: 2px; }
+  /* 设置按钮留在顶栏菜单行末尾，收成图标按钮。 */
   .top-actions {
-    position: fixed;
-    right: max(16px, env(safe-area-inset-right));
-    bottom: max(16px, env(safe-area-inset-bottom));
-    z-index: 30;
-    width: auto;
+    height: 40px;
+    flex: 0 0 auto;
   }
-  .settings-button {
-    min-width: 76px;
-    box-shadow: 0 4px 16px rgba(31, 47, 70, 0.18);
-  }
-  .top-actions.settings-open { display: none; }
-  .study-shell { padding-bottom: 96px; }
+  .settings-toggle span:not([class*="absolute"]) { display: none; }
+  .settings-toggle { width: 40px; padding: 0; }
+  .study-shell { padding-bottom: 32px; }
   .settings-backdrop {
     position: fixed;
     inset: 0;
@@ -1028,20 +1052,17 @@ body { margin: 0; min-width: 320px; min-height: 100vh; }
     from { transform: translateY(20px); opacity: 0.8; }
     to { transform: translateY(0); opacity: 1; }
   }
-  .main-nav {
-    flex: 1;
-    margin: 0;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
+.main-nav [role="radiogroup"] {
+  max-width: none;
+}
 
-  .main-nav::-webkit-scrollbar {
-    display: none;
-  }
-
-  .main-nav [role="radiogroup"] {
-    max-width: none;
-  }
+/* inline-flex 的 min-content 是整行宽度，flex: 1 的 nav 收缩后 tabs 仍按内容
+   宽度绘制，溢出部分会压在设置按钮上；width: 0 把最小内容宽清零，
+   让 tabs 收缩进 nav，窄屏时靠 nav 横向滚动。 */
+.main-nav [data-glass-host] {
+  width: 0;
+  min-width: 100%;
+}
 
   .question-card { padding: 18px 14px; }
   .question-card h2 { font-size: 18px; }

@@ -12,6 +12,7 @@ import { PracticeNavigation, type PracticeList } from './components/PracticeNavi
 import { SettingsPanel } from './components/SettingsPanel';
 import { QuestionOptions } from './components/QuestionOptions';
 import { GlassButton, GlassCard } from '@/components/liquid-glass';
+import { SettingsIcon } from '@/components/icons';
 import { ExamScreen } from './features/exam/ExamScreen';
 import { clearExamSession, loadExamSession } from './features/exam/examSession';
 import { SpecialPracticePicker } from './features/practice/SpecialPracticePicker';
@@ -68,6 +69,7 @@ function App() {
   const [wrongFilter, setWrongFilter] = useState<WrongBookFilter>('all');
   const [selectedFavoriteIds, setSelectedFavoriteIds] = useState<string[]>([]);
   const [selectedChapter, setSelectedChapter] = useState<number | null>(null);
+  const [showChapterPicker, setShowChapterPicker] = useState(false);
   const autoNextTimerRef = useRef<number | null>(null);
   const waitingForExplanationRef = useRef(false);
   const [previousQuestionKey, setPreviousQuestionKey] = useState('');
@@ -303,6 +305,7 @@ function App() {
     if (list === 'wrong') setWrongIndex(0);
     if (list === 'favorite') setFavoriteIndex(0);
     if (list === 'favorite') setSelectedFavoriteIds([]);
+    if (list === 'chapter') setShowChapterPicker(selectedChapter === null);
     setPracticeMode(list);
     setMode('practice');
   }
@@ -499,11 +502,13 @@ function App() {
           onSelectRandom={startRandomPractice}
           onSelectExam={startExam}
         />
-        <div className={`top-actions${showSettings ? ' settings-open' : ''}`}>
+        <div className="top-actions">
           <GlassButton
-            size="sm"
+            size="md"
             material="tinted"
-            className="bg-white text-neutral-700"
+            className="settings-toggle bg-white text-neutral-700"
+            icon={<SettingsIcon />}
+            iconPosition="start"
             onClick={() => setShowSettings((current) => !current)}
             aria-expanded={showSettings}
             aria-controls="practice-settings"
@@ -562,7 +567,7 @@ function App() {
               onSelect={chooseSpecialQuestionType}
             />
           )}
-          {practiceMode === 'chapter' && (
+          {practiceMode === 'chapter' && showChapterPicker && (
             <ChapterPicker
               counts={chapterQuestionCounts}
               selectedChapter={selectedChapter}
@@ -571,6 +576,7 @@ function App() {
                 setWrongIndex(0);
                 setSelectedIds([]);
                 setShowResult(false);
+                if (chapter !== null) setShowChapterPicker(false);
               }}
             />
           )}
@@ -615,6 +621,15 @@ function App() {
                       : '顺序练习'}
             </span>
             <strong>{activeIndex + 1} / {practiceQuestions.length}</strong>
+            {practiceMode === 'chapter' && selectedChapter !== null && !showChapterPicker && (
+              <button
+                type="button"
+                className="change-chapter-button"
+                onClick={() => setShowChapterPicker(true)}
+              >
+                换章节
+              </button>
+            )}
             <span className="progress-track">
               <span
                 className="progress-fill"
@@ -709,7 +724,7 @@ function App() {
               onSelect={chooseSpecialQuestionType}
             />
           )}
-          {practiceMode === 'chapter' && (
+          {practiceMode === 'chapter' && showChapterPicker && (
             <ChapterPicker
               counts={chapterQuestionCounts}
               selectedChapter={selectedChapter}
@@ -718,6 +733,7 @@ function App() {
                 setWrongIndex(0);
                 setSelectedIds([]);
                 setShowResult(false);
+                if (chapter !== null) setShowChapterPicker(false);
               }}
             />
           )}
