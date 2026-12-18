@@ -1,28 +1,33 @@
 import { getCategoryLabel, selectableLearningCategories } from '../domain/constants';
 import type { LearningCategory } from '../domain/question';
-import type { ExamHistoryRecord, PracticeSettings } from '../lib/storage';
+import { type ResolvedTheme } from '../hooks/useTheme';
+import type { ExamHistoryRecord, PracticeSettings, ThemePreference } from '../lib/storage';
 
 export function SettingsPanel({
   category,
   settings,
+  theme,
   examHistory,
   isExamActive,
   hasExplanationAudio,
   onClose,
   onSelectCategory,
   onSettingChange,
+  onThemeChange,
   onClearExamHistory,
   onClearFavorites,
   onClearLearningData,
 }: {
   category: LearningCategory;
   settings: PracticeSettings;
+  theme: ResolvedTheme;
   examHistory: ExamHistoryRecord[];
   isExamActive: boolean;
   hasExplanationAudio: boolean;
   onClose: () => void;
   onSelectCategory: (category: LearningCategory) => void;
   onSettingChange: (changes: Partial<PracticeSettings>) => void;
+  onThemeChange: (theme: ThemePreference) => void;
   onClearExamHistory: () => void;
   onClearFavorites: () => void;
   onClearLearningData: () => void;
@@ -34,6 +39,29 @@ export function SettingsPanel({
         <div className="settings-panel-header">
           <h2>设置</h2>
           <button type="button" className="settings-close" onClick={onClose}>关闭</button>
+        </div>
+        <div className="theme-row">
+          <span>
+            <strong>外观</strong>
+            <small>{theme === 'dark' ? '当前为深色' : '当前为浅色'}</small>
+          </span>
+          <div className="theme-options" role="group" aria-label="外观主题">
+            {([
+              { value: 'auto', label: '跟随系统' },
+              { value: 'light', label: '浅色' },
+              { value: 'dark', label: '深色' },
+            ] as { value: ThemePreference; label: string }[]).map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                className={settings.theme === option.value ? 'active' : ''}
+                aria-pressed={settings.theme === option.value}
+                onClick={() => onThemeChange(option.value)}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
         </div>
         <label className="setting-select">
           <span>学习分类</span>

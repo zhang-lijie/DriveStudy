@@ -19,6 +19,7 @@ import { ChapterPicker } from './features/practice/ChapterPicker';
 import { FavoriteManager } from './features/practice/FavoriteManager';
 import { WrongBookPanel, type WrongBookFilter } from './features/wrong-book/WrongBookPanel';
 import { questionTypeOptions } from './domain/constants';
+import { useTheme } from './hooks/useTheme';
 import {
   filterQuestionsByIds,
   loadExamHistory,
@@ -45,6 +46,7 @@ const RANDOM_PRACTICE_COUNT = 100;
 function App() {
   const [progress, setProgress] = useState<Progress>(loadProgress);
   const [settings, setSettings] = useState<PracticeSettings>(loadSettings);
+  const theme = useTheme(settings.theme);
   const [examHistory, setExamHistory] = useState<ExamHistoryRecord[]>(loadExamHistory);
   const [questionData, setQuestionData] = useState<Question[]>([]);
   const [questionBankStatus, setQuestionBankStatus] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -475,10 +477,18 @@ function App() {
 
   return (
     <main className="study-shell">
+      <div className="aurora" aria-hidden="true">
+        <span className="aurora-blob aurora-blob-a" />
+        <span className="aurora-blob aurora-blob-b" />
+        <span className="aurora-blob aurora-blob-c" />
+      </div>
       <header className="top-bar">
-        <div>
-          <p className="eyebrow">驾驶员学习系统</p>
-          <h1>驾考通</h1>
+        <div className="brand">
+          <span className="brand-mark" aria-hidden="true">驾</span>
+          <div>
+            <p className="eyebrow">驾驶员学习系统</p>
+            <h1>驾考通</h1>
+          </div>
         </div>
         <PracticeNavigation
           mode={mode}
@@ -507,12 +517,14 @@ function App() {
         <SettingsPanel
           category={progress.category}
           settings={settings}
+          theme={theme}
           examHistory={examHistory}
           isExamActive={mode === 'exam'}
           hasExplanationAudio={hasExplanationAudio}
           onClose={() => setShowSettings(false)}
           onSelectCategory={chooseCategory}
           onSettingChange={(changes) => setSettings((current) => ({ ...current, ...changes }))}
+          onThemeChange={(themePreference) => setSettings((current) => ({ ...current, theme: themePreference }))}
           onClearExamHistory={() => setExamHistory([])}
           onClearFavorites={clearFavorites}
           onClearLearningData={clearLearningData}
@@ -604,7 +616,10 @@ function App() {
             </span>
             <strong>{activeIndex + 1} / {practiceQuestions.length}</strong>
             <span className="progress-track">
-              <span style={{ width: `${((activeIndex + 1) / practiceQuestions.length) * 100}%` }} />
+              <span
+                className="progress-fill"
+                style={{ width: `${((activeIndex + 1) / practiceQuestions.length) * 100}%` }}
+              />
             </span>
           </section>
 

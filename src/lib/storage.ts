@@ -31,10 +31,13 @@ export interface WrongRecordInput {
   lastWrongAt?: string;
 }
 
+export type ThemePreference = 'auto' | 'light' | 'dark';
+
 export interface PracticeSettings {
   autoNextOnCorrect: boolean;
   autoReadQuestion: boolean;
   autoPlayExplanation: boolean;
+  theme: ThemePreference;
 }
 
 export interface ExamResult {
@@ -108,6 +111,7 @@ export function loadSettings(): PracticeSettings {
     autoNextOnCorrect: settings.autoNextOnCorrect ?? true,
     autoReadQuestion: settings.autoReadQuestion ?? false,
     autoPlayExplanation: settings.autoPlayExplanation ?? false,
+    theme: settings.theme ?? 'auto',
   };
 }
 
