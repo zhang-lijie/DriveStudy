@@ -513,7 +513,7 @@ function App() {
             aria-expanded={showSettings}
             aria-controls="practice-settings"
           >
-            设置
+            <span className="sr-only">设置</span>
           </GlassButton>
         </div>
       </header>

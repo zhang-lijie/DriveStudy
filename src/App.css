@@ -123,6 +123,12 @@ body { margin: 0; min-width: 320px; min-height: 100vh; }
   height: 16px;
 }
 
+/* 纯图标按钮：正方形、图标居中。 */
+.settings-toggle {
+  width: 40px;
+  padding: 0;
+}
+
 .main-nav {
   position: relative;
   flex: 1;
@@ -1035,8 +1041,6 @@ body { margin: 0; min-width: 320px; min-height: 100vh; }
     height: 40px;
     flex: 0 0 auto;
   }
-  .settings-toggle span:not([class*="absolute"]) { display: none; }
-  .settings-toggle { width: 40px; padding: 0; }
   .study-shell { padding-bottom: 32px; }
   .settings-backdrop {
     position: fixed;
