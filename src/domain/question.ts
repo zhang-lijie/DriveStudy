@@ -1,4 +1,4 @@
-export type LicenseType =
+export type LearningCategory =
   | 'C1'
   | 'C2'
   | 'C3'
@@ -11,7 +11,9 @@ export type LicenseType =
   | 'B2'
   | 'D'
   | 'E'
-  | 'F';
+  | 'F'
+  | 'S1'
+  | 'UNKNOWN';
 
 export type QuestionType = 'single' | 'multiple' | 'judgment';
 
@@ -37,7 +39,7 @@ export interface Question {
   explanation: string;
   chapter: number;
   categories: string[];
-  licenseTypes: LicenseType[];
+  licenseTypes: LearningCategory[];
   media: QuestionMedia;
 }
 

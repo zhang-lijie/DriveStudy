@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { filterQuestionsByType, isQuestionAnswerCorrect } from './practice';
+import {
+  filterQuestionsByType,
+  isQuestionAnswerCorrect,
+  pickRandomQuestions,
+} from './practice';
 import type { Question } from './question';
 
 const question: Question = {
@@ -35,5 +39,19 @@ describe('练习答题规则', () => {
   it('漏选或多选都应错误', () => {
     expect(isQuestionAnswerCorrect(question, ['A'])).toBe(false);
     expect(isQuestionAnswerCorrect(question, ['A', 'B', 'C'])).toBe(false);
+  });
+
+  it('随机抽题不修改原题库并遵守数量上限', () => {
+    const source = [
+      question,
+      { ...question, id: 'second' },
+      { ...question, id: 'third' },
+    ];
+
+    const picked = pickRandomQuestions(source, 2, () => 0);
+
+    expect(picked.map((item) => item.id)).toEqual(['second', 'third']);
+    expect(source.map((item) => item.id)).toEqual(['test', 'second', 'third']);
+    expect(pickRandomQuestions(source, 10, () => 0)).toHaveLength(3);
   });
 });

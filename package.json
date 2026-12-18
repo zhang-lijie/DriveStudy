@@ -10,6 +10,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "import:questions": "node scripts/import-questions.mjs",
+    "check:bank": "node scripts/import-questions.mjs --validate-only",
     "validate:bank": "node scripts/validate-bank.mjs"
   },
   "dependencies": {

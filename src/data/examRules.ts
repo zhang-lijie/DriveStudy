@@ -1,33 +1,21 @@
-import type { LicenseType } from '../domain/question';
+import { getExamConfig, type ExamConfig } from '../domain/exam';
+import type { LearningCategory } from '../domain/question';
 
-export interface ExamRule {
-  questionCount: number;
-  durationMinutes: number;
-  passScore: number;
-  maxScore: number;
-  ruleStatus: 'pending-confirmation';
+export type ExamRule = Omit<ExamConfig, 'category' | 'questionWeights'>;
+
+export const EXAM_STORAGE_KEY = 'drive-study-exam-session-v1';
+
+export interface ExamSession {
+  category: LearningCategory;
+  questionIds: string[];
+  answers: Record<string, string[]>;
+  markedIds: string[];
+  deadline: number;
+  durationSeconds: number;
+  updatedAt: string;
 }
 
-const defaultRule: ExamRule = {
-  questionCount: 100,
-  durationMinutes: 45,
-  passScore: 90,
-  maxScore: 100,
-  ruleStatus: 'pending-confirmation',
-};
-
-export const examRules: Partial<Record<LicenseType, ExamRule>> = {
-  C1: defaultRule,
-  C2: defaultRule,
-  A1: defaultRule,
-  A2: defaultRule,
-  B1: defaultRule,
-  B2: defaultRule,
-  D: defaultRule,
-  E: defaultRule,
-  F: defaultRule,
-};
-
-export function getExamRule(licenseType: LicenseType): ExamRule {
-  return examRules[licenseType] ?? defaultRule;
+export function getExamRule(category: LearningCategory): ExamRule {
+  const { category: _category, questionWeights: _questionWeights, ...rule } = getExamConfig(category);
+  return rule;
 }

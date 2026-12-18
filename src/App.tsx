@@ -1,583 +1,45 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import questionDataUrl from './data/questions.json?url';
-import { filterQuestionsByLicense, filterQuestionsByType, isQuestionAnswerCorrect } from './domain/practice';
-import type { LicenseType, Question, QuestionType } from './domain/question';
-import { getExamRule } from './data/examRules';
+import {
+  filterQuestionsByLicense,
+  filterQuestionsByType,
+  isQuestionAnswerCorrect,
+  pickRandomQuestions,
+} from './domain/practice';
+import type { LearningCategory, Question, QuestionType } from './domain/question';
+import { AudioPlayer } from './components/AudioPlayer';
+import { PracticeNavigation, type PracticeList } from './components/PracticeNavigation';
+import { SettingsPanel } from './components/SettingsPanel';
+import { QuestionOptions } from './components/QuestionOptions';
+import { ExamScreen } from './features/exam/ExamScreen';
+import { clearExamSession, loadExamSession } from './features/exam/examSession';
+import { SpecialPracticePicker } from './features/practice/SpecialPracticePicker';
+import { ChapterPicker } from './features/practice/ChapterPicker';
+import { FavoriteManager } from './features/practice/FavoriteManager';
+import { WrongBookPanel, type WrongBookFilter } from './features/wrong-book/WrongBookPanel';
+import { questionTypeOptions } from './domain/constants';
+import {
+  filterQuestionsByIds,
+  loadExamHistory,
+  loadProgress,
+  loadSettings,
+  loadWrongRecords,
+  getWrongIds,
+  recordWrongAnswers,
+  removeWrongRecords,
+  saveExamHistory,
+  saveProgress,
+  saveSettings,
+  saveWrongRecords,
+  switchProgressCategory,
+  updateCurrentProgressIndex,
+  type ExamHistoryRecord,
+  type PracticeSettings,
+  type Progress,
+} from './lib/storage';
 import './App.css';
 
-const STORAGE_KEY = 'drive-study-progress-v1';
-const licenseTypes: LicenseType[] = ['C1', 'C2', 'A1', 'A2', 'B1', 'B2', 'D', 'E', 'F'];
-
-interface Progress {
-  licenseType: LicenseType;
-  currentIndex: number;
-  favoriteIds: string[];
-  wrongIds: string[];
-}
-
-interface PracticeSettings {
-  autoNextOnCorrect: boolean;
-  autoReadQuestion: boolean;
-  autoPlayExplanation: boolean;
-}
-
-const SETTINGS_KEY = 'drive-study-settings-v1';
-
-function loadSettings(): PracticeSettings {
-  try {
-    const stored = localStorage.getItem(SETTINGS_KEY);
-    if (stored) {
-      const parsed = JSON.parse(stored) as Partial<PracticeSettings>;
-      return {
-        autoNextOnCorrect: typeof parsed.autoNextOnCorrect === 'boolean' ? parsed.autoNextOnCorrect : true,
-        autoReadQuestion: typeof parsed.autoReadQuestion === 'boolean' ? parsed.autoReadQuestion : false,
-        autoPlayExplanation: typeof parsed.autoPlayExplanation === 'boolean' ? parsed.autoPlayExplanation : false,
-      };
-    }
-  } catch {
-    // Browser storage may be unavailable in private or restricted contexts.
-  }
-
-  return {
-    autoNextOnCorrect: true,
-    autoReadQuestion: false,
-    autoPlayExplanation: false,
-  };
-}
-
-function AudioPlayer({
-  src,
-  label,
-  autoPlay,
-  playKey,
-  speechText,
-  onAutoPlayComplete,
-  stopPlayback = false,
-}: {
-  src?: string;
-  label: string;
-  autoPlay: boolean;
-  playKey: string;
-  speechText?: string;
-  onAutoPlayComplete?: () => void;
-  stopPlayback?: boolean;
-}) {
-  const audioRef = useRef<HTMLAudioElement>(null);
-  const [playbackMessage, setPlaybackMessage] = useState('');
-  useLayoutEffect(() => {
-    if (stopPlayback) audioRef.current?.pause();
-  }, [stopPlayback]);
-
-  const speakText = useCallback((text: string, onComplete?: () => void) => {
-    if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
-      setPlaybackMessage('当前浏览器不支持语音朗读。');
-      onComplete?.();
-      return;
-    }
-
-    const speech = window.speechSynthesis;
-    speech.cancel();
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = 'zh-CN';
-    const chineseVoice = speech.getVoices().find((voice) => /^zh(-|_)/i.test(voice.lang));
-    if (chineseVoice) utterance.voice = chineseVoice;
-    utterance.onstart = () => setPlaybackMessage('正在朗读讲解…');
-    utterance.onend = () => {
-      setPlaybackMessage('');
-      onComplete?.();
-    };
-    utterance.onerror = (event) => {
-      if (event.error === 'canceled' || event.error === 'interrupted') return;
-      setPlaybackMessage(
-        event.error === 'not-allowed'
-          ? '浏览器阻止了自动朗读，请点击“朗读讲解”尝试。'
-          : '语音朗读失败，请检查浏览器或系统语音服务。',
-      );
-      onComplete?.();
-    };
-    speech.speak(utterance);
-  }, []);
-
-  useEffect(() => {
-    setPlaybackMessage('');
-    const audio = audioRef.current;
-
-    if (src) {
-      if (!audio) return;
-      if (!autoPlay || stopPlayback) {
-        if (stopPlayback) audio.pause();
-        return () => audio.pause();
-      }
-
-      let active = true;
-      void audio.play().catch((error: unknown) => {
-        if (!active || (error instanceof DOMException && error.name === 'AbortError')) return;
-        setPlaybackMessage('无法自动播放，请使用播放器手动播放。');
-        onAutoPlayComplete?.();
-      });
-
-      return () => {
-        active = false;
-        audio.pause();
-      };
-    }
-
-    if (!speechText?.trim()) return;
-    if (autoPlay) speakText(speechText, onAutoPlayComplete);
-    return () => {
-      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
-    };
-  }, [autoPlay, onAutoPlayComplete, playKey, speakText, speechText, src, stopPlayback]);
-
-  if (!src && !speechText?.trim()) return null;
-
-  return (
-    <div className="audio-row">
-      <span>{label}</span>
-      <div>
-        {src ? (
-          <audio
-            ref={audioRef}
-            controls
-            preload="none"
-            src={src}
-            onEnded={onAutoPlayComplete}
-            onError={() => {
-              setPlaybackMessage('讲解音频播放失败。');
-              onAutoPlayComplete?.();
-            }}
-          />
-        ) : (
-          <button
-            type="button"
-            className="speech-play-button"
-            onClick={() => speakText(speechText?.trim() ?? '', onAutoPlayComplete)}
-          >
-            朗读讲解
-          </button>
-        )}
-        {playbackMessage && <small role="status">{playbackMessage}</small>}
-      </div>
-    </div>
-  );
-}
-
-interface ExamResult {
-  score: number;
-  passScore: number;
-  correctCount: number;
-  wrongCount: number;
-  unansweredCount: number;
-  elapsedSeconds: number;
-  reason: 'submitted' | 'timeout';
-}
-
-interface ExamHistoryRecord {
-  id: string;
-  licenseType: LicenseType;
-  score: number;
-  passScore: number;
-  correctCount: number;
-  wrongCount: number;
-  unansweredCount: number;
-  elapsedSeconds: number;
-  reason: 'submitted' | 'timeout';
-  createdAt: string;
-}
-
-const EXAM_HISTORY_KEY = 'drive-study-exam-history-v1';
-
-function loadExamHistory(): ExamHistoryRecord[] {
-  try {
-    const stored = localStorage.getItem(EXAM_HISTORY_KEY);
-    if (stored) return JSON.parse(stored) as ExamHistoryRecord[];
-  } catch {
-    // Browser storage may be unavailable in private or restricted contexts.
-  }
-  return [];
-}
-
-type PracticeList = 'sequence' | 'random' | 'wrong' | 'favorite' | 'special';
-const questionTypeOptions: Array<{ type: QuestionType; label: string }> = [
-  { type: 'single', label: '单选题' },
-  { type: 'multiple', label: '多选题' },
-  { type: 'judgment', label: '判断题' },
-];
-
-function PracticeNavigation({
-  mode,
-  practiceMode,
-  specialQuestionType,
-  wrongCount,
-  favoriteCount,
-  onSelectPractice,
-  onSelectRandom,
-  onSelectExam,
-}: {
-  mode: 'practice' | 'exam';
-  practiceMode: PracticeList;
-  specialQuestionType: QuestionType;
-  wrongCount: number;
-  favoriteCount: number;
-  onSelectPractice: (list: Exclude<PracticeList, 'random'>) => void;
-  onSelectRandom: () => void;
-  onSelectExam: () => void;
-}) {
-  const [isOpen, setIsOpen] = useState(false);
-  const selectedLabel = mode === 'exam'
-    ? '模拟考试'
-    : {
-        sequence: '顺序练习',
-        random: '随机练习',
-        wrong: '错题本',
-        favorite: '收藏夹',
-        special: `专项练习 · ${questionTypeOptions.find((option) => option.type === specialQuestionType)?.label}`,
-      }[practiceMode];
-
-  function choose(action: () => void) {
-    action();
-    setIsOpen(false);
-  }
-
-  return (
-    <nav
-      className={`main-nav${isOpen ? ' is-open' : ''}`}
-      aria-label="练习导航"
-      onKeyDown={(event) => {
-        if (event.key === 'Escape') setIsOpen(false);
-      }}
-    >
-      <button
-        type="button"
-        className="nav-menu-toggle"
-        aria-haspopup="menu"
-        aria-expanded={isOpen}
-        onClick={() => setIsOpen((open) => !open)}
-      >
-        <span>{selectedLabel}</span>
-        <span className="nav-chevron" aria-hidden="true">{isOpen ? '▲' : '▼'}</span>
-      </button>
-      <div className="nav-items" role="menu">
-        <button type="button" className={mode === 'practice' && practiceMode === 'sequence' ? 'active' : ''} onClick={() => choose(() => onSelectPractice('sequence'))} role="menuitem">顺序练习</button>
-        <button type="button" className={mode === 'practice' && practiceMode === 'random' ? 'active' : ''} onClick={() => choose(onSelectRandom)} role="menuitem">随机练习</button>
-        <button type="button" className={mode === 'practice' && practiceMode === 'wrong' ? 'active' : ''} onClick={() => choose(() => onSelectPractice('wrong'))} role="menuitem">错题本 <span className="nav-count">{wrongCount}</span></button>
-        <button type="button" className={mode === 'practice' && practiceMode === 'favorite' ? 'active' : ''} onClick={() => choose(() => onSelectPractice('favorite'))} role="menuitem">收藏夹 <span className="nav-count">{favoriteCount}</span></button>
-        <button type="button" className={mode === 'practice' && practiceMode === 'special' ? 'active' : ''} onClick={() => choose(() => onSelectPractice('special'))} role="menuitem">专项练习</button>
-        <button type="button" className={mode === 'exam' ? 'active' : ''} onClick={() => choose(onSelectExam)} role="menuitem">模拟考试</button>
-      </div>
-    </nav>
-  );
-}
-
-function SpecialPracticePicker({
-  selectedType,
-  counts,
-  onSelect,
-}: {
-  selectedType: QuestionType;
-  counts: Record<QuestionType, number>;
-  onSelect: (questionType: QuestionType) => void;
-}) {
-  return (
-    <section className="special-practice-picker" aria-label="专项练习题型">
-      <div>
-        <strong>选择练习题型</strong>
-        <span>仅练习当前驾照类型对应的题目</span>
-      </div>
-      <div className="special-practice-options" role="group" aria-label="选择专项题型">
-        {questionTypeOptions.map(({ type, label }) => (
-          <button
-            key={type}
-            type="button"
-            className={selectedType === type ? 'active' : ''}
-            aria-pressed={selectedType === type}
-            disabled={counts[type] === 0}
-            onClick={() => onSelect(type)}
-          >
-            <span>{label}</span>
-            <small>{counts[type]} 题</small>
-          </button>
-        ))}
-      </div>
-    </section>
-  );
-}
-
-function ExamScreen({
-  questions,
-  licenseType,
-  autoReadQuestion,
-  onExit,
-  onWrongRecorded,
-  onExamRecorded,
-  onReviewWrong,
-}: {
-  questions: Question[];
-  licenseType: LicenseType;
-  autoReadQuestion: boolean;
-  onExit: () => void;
-  onWrongRecorded: (wrongIds: string[]) => void;
-  onExamRecorded: (record: ExamHistoryRecord) => void;
-  onReviewWrong: () => void;
-}) {
-  const examRule = getExamRule(licenseType);
-  const durationMinutes = examRule.durationMinutes;
-  const passScore = examRule.passScore;
-  const examQuestions = useMemo(() => {
-    const pool = [...questions];
-    for (let index = pool.length - 1; index > 0; index -= 1) {
-      const randomIndex = Math.floor(Math.random() * (index + 1));
-      [pool[index], pool[randomIndex]] = [pool[randomIndex], pool[index]];
-    }
-    return pool.slice(0, Math.min(examRule.questionCount, pool.length));
-  }, [questions]);
-
-  const [answers, setAnswers] = useState<Record<string, string[]>>({});
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const [markedIds, setMarkedIds] = useState<string[]>([]);
-  const [deadline, setDeadline] = useState(() => Date.now() + durationMinutes * 60 * 1000);
-  const [remainingSeconds, setRemainingSeconds] = useState(durationMinutes * 60);
-  const [result, setResult] = useState<ExamResult | null>(null);
-
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      setRemainingSeconds(Math.max(0, Math.ceil((deadline - Date.now()) / 1000)));
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [deadline]);
-
-  useEffect(() => {
-    if (remainingSeconds !== 0 || result) return;
-
-    let correctCount = 0;
-    const wrongIds: string[] = [];
-    examQuestions.forEach((question) => {
-      if (isQuestionAnswerCorrect(question, answers[question.id] ?? [])) {
-        correctCount += 1;
-      } else {
-        wrongIds.push(question.id);
-      }
-    });
-    const unansweredCount = examQuestions.filter((question) => !(answers[question.id]?.length)).length;
-    const timeoutResult: ExamResult = {
-      score: correctCount,
-      passScore,
-      correctCount,
-      wrongCount: examQuestions.length - unansweredCount - correctCount,
-      unansweredCount,
-      elapsedSeconds: durationMinutes * 60,
-      reason: 'timeout',
-    };
-    setResult(timeoutResult);
-    onWrongRecorded(wrongIds);
-    onExamRecorded({
-      id: crypto.randomUUID(),
-      licenseType,
-      ...timeoutResult,
-      createdAt: new Date().toISOString(),
-    });
-  }, [answers, examQuestions, remainingSeconds, result, durationMinutes, passScore, licenseType, onWrongRecorded, onExamRecorded]);
-
-  if (examQuestions.length === 0) {
-    return <main className="empty-state">当前驾照类型暂无题目，无法开始模拟考试。</main>;
-  }
-
-  function submitExam(reason: ExamResult['reason']) {
-    let correctCount = 0;
-    const wrongIds: string[] = [];
-    examQuestions.forEach((question) => {
-      if (isQuestionAnswerCorrect(question, answers[question.id] ?? [])) {
-        correctCount += 1;
-      } else {
-        wrongIds.push(question.id);
-      }
-    });
-    const unansweredCount = examQuestions.filter((question) => !(answers[question.id]?.length)).length;
-    const examResult: ExamResult = {
-      score: correctCount,
-      passScore,
-      correctCount,
-      wrongCount: examQuestions.length - unansweredCount - correctCount,
-      unansweredCount,
-      elapsedSeconds: durationMinutes * 60 - remainingSeconds,
-      reason,
-    };
-    setResult(examResult);
-    onWrongRecorded(wrongIds);
-    onExamRecorded({
-      id: crypto.randomUUID(),
-      licenseType,
-      ...examResult,
-      createdAt: new Date().toISOString(),
-    });
-  }
-
-  function toggleAnswer(optionId: string) {
-    if (result) return;
-    const question = examQuestions[currentIndex];
-    setAnswers((current) => {
-      const selected = current[question.id] ?? [];
-      if (question.type === 'single' || question.type === 'judgment') {
-        return { ...current, [question.id]: [optionId] };
-      }
-      const next = selected.includes(optionId)
-        ? selected.filter((id) => id !== optionId)
-        : [...selected, optionId];
-      return { ...current, [question.id]: next };
-    });
-  }
-
-  function restartExam() {
-    setAnswers({});
-    setMarkedIds([]);
-    setCurrentIndex(0);
-    setDeadline(Date.now() + durationMinutes * 60 * 1000);
-    setRemainingSeconds(durationMinutes * 60);
-    setResult(null);
-  }
-
-  if (result) {
-    const passed = result.score >= result.passScore;
-    return (
-      <section className="exam-result">
-        <div className={passed ? 'result-heading passed' : 'result-heading failed'}>
-          <p>{result.reason === 'timeout' ? '考试时间到，已自动交卷' : '考试已交卷'}</p>
-          <h2>{passed ? '恭喜通过模拟考试' : '继续练习，再试一次'}</h2>
-          <strong>{result.score} 分</strong>
-        </div>
-        <dl className="result-grid">
-          <div><dt>及格分</dt><dd>{result.passScore}</dd></div>
-          <div><dt>答对</dt><dd>{result.correctCount}</dd></div>
-          <div><dt>答错</dt><dd>{result.wrongCount}</dd></div>
-          <div><dt>未答</dt><dd>{result.unansweredCount}</dd></div>
-        </dl>
-        <div className="result-actions">
-          <button type="button" className="secondary-button" onClick={onExit}>返回练习</button>
-          {result.wrongCount + result.unansweredCount > 0 && (
-            <button type="button" onClick={onReviewWrong}>查看错题本</button>
-          )}
-          <button type="button" onClick={restartExam}>重新考试</button>
-        </div>
-      </section>
-    );
-  }
-
-  const question = examQuestions[currentIndex];
-  const selectedIds = answers[question.id] ?? [];
-  const minutes = Math.floor(remainingSeconds / 60);
-  const seconds = remainingSeconds % 60;
-
-  return (
-    <section className="exam-layout">
-      <div className="exam-main">
-        <div className="exam-status">
-          <span>驾驶证：{licenseType}</span>
-          <strong className={remainingSeconds <= 300 ? 'time warning' : 'time'}>
-            剩余 {String(minutes).padStart(2, '0')}:{String(seconds).padStart(2, '0')}
-          </strong>
-        </div>
-        <article className="question-card">
-          <div className="question-heading">
-            <span className="question-kind">第 {currentIndex + 1} 题</span>
-            <button
-              type="button"
-              className={markedIds.includes(question.id) ? 'favorite active' : 'favorite'}
-              onClick={() => setMarkedIds((current) =>
-                current.includes(question.id)
-                  ? current.filter((id) => id !== question.id)
-                  : [...current, question.id],
-              )}
-            >
-              {markedIds.includes(question.id) ? '⚑ 已标记' : '⚐ 标记'}
-            </button>
-          </div>
-          <h2>{question.stem}</h2>
-          {question.media.stemImage && (
-            <img className="question-image" src={question.media.stemImage} alt="题目配图" />
-          )}
-          <AudioPlayer
-            src={question.media.narrationAudio}
-            label="题目朗读"
-            autoPlay={autoReadQuestion}
-            playKey={question.id}
-          />
-          <div className="options" role="group" aria-label="考试答案选项">
-            {question.options.length > 0 ? question.options.map((option) => (
-              <button
-                key={option.id}
-                type="button"
-                className={selectedIds.includes(option.id) ? 'option selected' : 'option'}
-                onClick={() => toggleAnswer(option.id)}
-                aria-pressed={selectedIds.includes(option.id)}
-              >
-                <span className="option-id">{option.id}</span>
-                <span>{option.text.replace(/^[A-D]:\s*/, '')}</span>
-              </button>
-            )) : (
-              <div className="judgment-options">
-                {['对', '错'].map((option) => (
-                  <button
-                    key={option}
-                    type="button"
-                    className={selectedIds.includes(option) ? 'option selected' : 'option'}
-                    onClick={() => toggleAnswer(option)}
-                    aria-pressed={selectedIds.includes(option)}
-                  >
-                    {option}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        </article>
-        <div className="exam-navigation">
-          <button type="button" onClick={() => setCurrentIndex((index) => Math.max(0, index - 1))} disabled={currentIndex === 0}>上一题</button>
-          <button type="button" onClick={() => setCurrentIndex((index) => Math.min(examQuestions.length - 1, index + 1))} disabled={currentIndex === examQuestions.length - 1}>下一题</button>
-        </div>
-      </div>
-
-      <aside className="exam-sidebar">
-        <div className="exam-submit-info">
-          <strong>{Object.keys(answers).length} / {examQuestions.length}</strong>
-          <span>已作答题目</span>
-        </div>
-        <div className="question-grid" aria-label="考试题目导航">
-          {examQuestions.map((item, index) => (
-            <button
-              type="button"
-              key={item.id}
-              className={[
-                index === currentIndex ? 'current' : '',
-                answers[item.id]?.length ? 'answered' : '',
-                markedIds.includes(item.id) ? 'marked' : '',
-              ].filter(Boolean).join(' ')}
-              onClick={() => setCurrentIndex(index)}
-            >
-              {index + 1}
-            </button>
-          ))}
-        </div>
-        <button type="button" className="submit-exam" onClick={() => submitExam('submitted')}>交卷</button>
-      </aside>
-    </section>
-  );
-}
-
-function loadProgress(): Progress {
-  try {
-    const stored = localStorage.getItem(STORAGE_KEY);
-    if (stored) return JSON.parse(stored) as Progress;
-  } catch {
-    // Browser storage may be unavailable in private or restricted contexts.
-  }
-
-  return {
-    licenseType: 'C1',
-    currentIndex: 0,
-    favoriteIds: [],
-    wrongIds: [],
-  };
-}
+const RANDOM_PRACTICE_COUNT = 100;
 
 function App() {
   const [progress, setProgress] = useState<Progress>(loadProgress);
@@ -588,7 +50,6 @@ function App() {
   const [questionBankError, setQuestionBankError] = useState('');
   const [questionBankRetry, setQuestionBankRetry] = useState(0);
   const [showSettings, setShowSettings] = useState(false);
-  const [mode, setMode] = useState<'practice' | 'exam'>('practice');
   const [practiceMode, setPracticeMode] = useState<PracticeList>('sequence');
   const [specialQuestionType, setSpecialQuestionType] = useState<QuestionType>('single');
   const [specialIndex, setSpecialIndex] = useState(0);
@@ -598,8 +59,15 @@ function App() {
   const [randomIndex, setRandomIndex] = useState(0);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [showResult, setShowResult] = useState(false);
+  const [examSession, setExamSession] = useState(loadExamSession);
+  const [mode, setMode] = useState<'practice' | 'exam'>(() => examSession ? 'exam' : 'practice');
+  const [wrongRecords, setWrongRecords] = useState(loadWrongRecords);
+  const [wrongFilter, setWrongFilter] = useState<WrongBookFilter>('all');
+  const [selectedFavoriteIds, setSelectedFavoriteIds] = useState<string[]>([]);
+  const [selectedChapter, setSelectedChapter] = useState<number | null>(null);
   const autoNextTimerRef = useRef<number | null>(null);
   const waitingForExplanationRef = useRef(false);
+  const [previousQuestionKey, setPreviousQuestionKey] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -627,16 +95,20 @@ function App() {
   }, [questionBankRetry]);
 
   const questions = useMemo(
-    () => filterQuestionsByLicense(questionData, progress.licenseType),
-    [progress.licenseType, questionData],
+    () => filterQuestionsByLicense(questionData, progress.category),
+    [progress.category, questionData],
   );
 
+  const wrongIds = useMemo(() => getWrongIds(wrongRecords), [wrongRecords]);
   const practiceQuestions = useMemo(() => {
     if (practiceMode === 'wrong') {
-      return questions.filter((question) => progress.wrongIds.includes(question.id));
+      const wrongQuestions = filterQuestionsByIds(questions, wrongIds);
+      return wrongFilter === 'all'
+        ? wrongQuestions
+        : wrongQuestions.filter((question) => question.type === wrongFilter);
     }
     if (practiceMode === 'favorite') {
-      return questions.filter((question) => progress.favoriteIds.includes(question.id));
+      return filterQuestionsByIds(questions, progress.favoriteIds);
     }
     if (practiceMode === 'random') {
       return randomQuestions;
@@ -644,8 +116,20 @@ function App() {
     if (practiceMode === 'special') {
       return filterQuestionsByType(questions, specialQuestionType);
     }
+    if (practiceMode === 'chapter' && selectedChapter !== null) {
+      return questions.filter((question) => question.chapter === selectedChapter);
+    }
     return questions;
-  }, [practiceMode, progress.favoriteIds, progress.wrongIds, questions, randomQuestions, specialQuestionType]);
+  }, [
+    practiceMode,
+    progress.favoriteIds,
+    questions,
+    randomQuestions,
+    selectedChapter,
+    specialQuestionType,
+    wrongFilter,
+    wrongIds,
+  ]);
 
   const requestedIndex = practiceMode === 'random'
     ? randomIndex
@@ -660,6 +144,7 @@ function App() {
     ? 0
     : Math.min(requestedIndex, practiceQuestions.length - 1);
   const currentQuestion = practiceQuestions[Math.min(activeIndex, practiceQuestions.length - 1)];
+  const removableWrongId = currentQuestion?.id ?? null;
   const isFavorite = currentQuestion ? progress.favoriteIds.includes(currentQuestion.id) : false;
   const hasExplanationAudio = useMemo(
     () => questionData.some((question) => question.media.explanationAudio),
@@ -671,17 +156,41 @@ function App() {
     return counts;
   }, [questions]);
 
+  const chapterQuestionCounts = useMemo(() => {
+    const counts = new Map<number, number>();
+    for (const question of questions) {
+      counts.set(question.chapter, (counts.get(question.chapter) ?? 0) + 1);
+    }
+    return counts;
+  }, [questions]);
+
+  const wrongBookCounts = useMemo(() => {
+    const wrongQuestions = filterQuestionsByIds(questions, wrongIds);
+    const counts: Record<WrongBookFilter, number> = {
+      all: wrongQuestions.length,
+      single: 0,
+      multiple: 0,
+      judgment: 0,
+    };
+    for (const question of wrongQuestions) counts[question.type] += 1;
+    return counts;
+  }, [questions, wrongIds]);
+
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(progress));
+    saveProgress(progress);
   }, [progress]);
 
   useEffect(() => {
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+    saveSettings(settings);
   }, [settings]);
 
   useEffect(() => {
-    localStorage.setItem(EXAM_HISTORY_KEY, JSON.stringify(examHistory));
+    saveExamHistory(examHistory);
   }, [examHistory]);
+
+  useEffect(() => {
+    saveWrongRecords(wrongRecords);
+  }, [wrongRecords]);
 
   const cancelAutoNext = useCallback(() => {
     waitingForExplanationRef.current = false;
@@ -702,10 +211,10 @@ function App() {
     } else if (practiceMode === 'favorite') {
       setFavoriteIndex(activeIndex + 1);
     } else {
-      setProgress((current) => ({
-        ...current,
-        currentIndex: Math.min(current.currentIndex + 1, practiceQuestions.length - 1),
-      }));
+      setProgress((current) => updateCurrentProgressIndex(
+        current,
+        Math.min(current.currentIndex + 1, practiceQuestions.length - 1),
+      ));
     }
   }, [activeIndex, practiceMode, practiceQuestions.length]);
 
@@ -730,11 +239,6 @@ function App() {
     waitingForExplanationRef.current = false;
     scheduleAutoNext();
   }, [scheduleAutoNext, settings.autoPlayExplanation]);
-
-  useEffect(() => {
-    setSelectedIds([]);
-    setShowResult(false);
-  }, [progress.currentIndex, progress.licenseType, practiceMode, randomIndex, specialIndex, specialQuestionType]);
 
   if (questionBankStatus === 'loading') {
     return (
@@ -767,20 +271,24 @@ function App() {
     );
   }
 
-  function chooseLicense(licenseType: LicenseType) {
+  function chooseCategory(category: LearningCategory) {
     cancelAutoNext();
-    setProgress((current) => ({ ...current, licenseType, currentIndex: 0 }));
+    if (practiceMode === 'random') {
+      const nextQuestions = filterQuestionsByLicense(questionData, category);
+      setRandomQuestions(pickRandomQuestions(nextQuestions, RANDOM_PRACTICE_COUNT));
+      setRandomIndex(0);
+    }
+    setProgress((current) => switchProgressCategory(current, category));
     setSpecialIndex(0);
+    setWrongIndex(0);
+    setFavoriteIndex(0);
+    setSelectedIds([]);
+    setShowResult(false);
   }
 
   function startRandomPractice() {
     cancelAutoNext();
-    const pool = [...questions];
-    for (let index = pool.length - 1; index > 0; index -= 1) {
-      const randomIndexValue = Math.floor(Math.random() * (index + 1));
-      [pool[index], pool[randomIndexValue]] = [pool[randomIndexValue], pool[index]];
-    }
-    setRandomQuestions(pool.slice(0, Math.min(100, pool.length)));
+    setRandomQuestions(pickRandomQuestions(questions, RANDOM_PRACTICE_COUNT));
     setRandomIndex(0);
     setPracticeMode('random');
     setMode('practice');
@@ -791,6 +299,7 @@ function App() {
     if (list === 'special') setSpecialIndex(0);
     if (list === 'wrong') setWrongIndex(0);
     if (list === 'favorite') setFavoriteIndex(0);
+    if (list === 'favorite') setSelectedFavoriteIds([]);
     setPracticeMode(list);
     setMode('practice');
   }
@@ -825,12 +334,17 @@ function App() {
 
     const answerIsCorrect = isQuestionAnswerCorrect(currentQuestion, selectedIds);
     if (!answerIsCorrect) {
-      setProgress((current) => ({
-        ...current,
-        wrongIds: current.wrongIds.includes(currentQuestion.id)
-          ? current.wrongIds
-          : [...current.wrongIds, currentQuestion.id],
-      }));
+      setWrongRecords((current) => recordWrongAnswers(current, [{ id: currentQuestion.id }]));
+    } else if (practiceMode === 'wrong') {
+      setWrongRecords((current) => removeWrongRecords(current, [currentQuestion.id]));
+      if (settings.autoNextOnCorrect && activeIndex < practiceQuestions.length - 1) {
+        const hasExplanation = Boolean(currentQuestion.media.explanationAudio || currentQuestion.explanation.trim());
+        if (settings.autoPlayExplanation && hasExplanation) {
+          waitingForExplanationRef.current = true;
+        } else {
+          scheduleAutoNext();
+        }
+      }
     } else if (settings.autoNextOnCorrect && activeIndex < practiceQuestions.length - 1) {
       const hasExplanation = Boolean(currentQuestion.media.explanationAudio || currentQuestion.explanation.trim());
       if (settings.autoPlayExplanation && hasExplanation) {
@@ -859,10 +373,10 @@ function App() {
       setFavoriteIndex(Math.max(0, Math.min(activeIndex + offset, practiceQuestions.length - 1)));
       return;
     }
-    setProgress((current) => ({
-      ...current,
-      currentIndex: Math.max(0, Math.min(currentIndexForOffset(current.currentIndex, offset), practiceQuestions.length - 1)),
-    }));
+    setProgress((current) => updateCurrentProgressIndex(
+      current,
+      Math.max(0, Math.min(currentIndexForOffset(current.currentIndex, offset), practiceQuestions.length - 1)),
+    ));
   }
 
   function currentIndexForOffset(currentIndex: number, offset: number) {
@@ -884,21 +398,53 @@ function App() {
     if (!confirmed) return;
 
     cancelAutoNext();
-    setProgress((current) => ({
+    setProgress((current) => updateCurrentProgressIndex({
       ...current,
-      currentIndex: 0,
       favoriteIds: [],
-      wrongIds: [],
-    }));
+      currentIndexByCategory: {},
+    }, 0));
+    setWrongRecords({});
     setExamHistory([]);
+    clearExamSession();
+    setExamSession(null);
     setPracticeMode('sequence');
     setRandomQuestions([]);
     setRandomIndex(0);
     setSpecialIndex(0);
     setSelectedIds([]);
+    setSelectedFavoriteIds([]);
     setShowResult(false);
     setMode('practice');
     setShowSettings(false);
+  }
+
+  function clearFavorites() {
+    if (mode === 'exam') return;
+    if (!window.confirm('确定清空当前分类的收藏夹吗？此操作无法撤销。')) return;
+    setProgress((current) => ({ ...current, favoriteIds: [] }));
+    setSelectedFavoriteIds([]);
+    setShowSettings(false);
+  }
+
+  function toggleFavoriteSelection(id: string) {
+    setSelectedFavoriteIds((current) =>
+      current.includes(id) ? current.filter((item) => item !== id) : [...current, id],
+    );
+  }
+
+  function toggleSelectAllFavorites() {
+    setSelectedFavoriteIds((current) =>
+      current.length === favoriteQuestions.length ? [] : favoriteQuestions.map((question) => question.id),
+    );
+  }
+
+  function removeSelectedFavorites() {
+    setProgress((current) => ({
+      ...current,
+      favoriteIds: current.favoriteIds.filter((id) => !selectedFavoriteIds.includes(id)),
+    }));
+    setFavoriteIndex(0);
+    setSelectedFavoriteIds([]);
   }
 
   function startExam() {
@@ -906,120 +452,25 @@ function App() {
     setMode('exam');
   }
 
-  if (!currentQuestion) {
-    return (
-      <main className="study-shell">
-        <header className="top-bar">
-          <div>
-            <p className="eyebrow">驾驶员学习系统</p>
-            <h1>驾考通</h1>
-          </div>
-          <PracticeNavigation
-            mode={mode}
-            practiceMode={practiceMode}
-            specialQuestionType={specialQuestionType}
-            wrongCount={progress.wrongIds.length}
-            favoriteCount={progress.favoriteIds.length}
-            onSelectPractice={showPracticeList}
-            onSelectRandom={startRandomPractice}
-            onSelectExam={startExam}
-          />
-          <div className={`top-actions${showSettings ? ' settings-open' : ''}`}>
-            <button
-              type="button"
-              className="settings-button"
-              onClick={() => setShowSettings((current) => !current)}
-              aria-expanded={showSettings}
-              aria-controls="practice-settings"
-            >
-              设置
-            </button>
-          </div>
-        </header>
-        {showSettings && (
-          <>
-            <button type="button" className="settings-backdrop" aria-label="关闭设置" onClick={() => setShowSettings(false)} />
-          <section className="settings-panel" id="practice-settings" aria-label="练习设置">
-            <div className="settings-panel-header">
-              <h2>设置</h2>
-              <button type="button" className="settings-close" onClick={() => setShowSettings(false)}>关闭</button>
-            </div>
-            <label className="setting-select">
-              <span>驾照类型</span>
-              <select
-                value={progress.licenseType}
-                onChange={(event) => chooseLicense(event.target.value as LicenseType)}
-              >
-                {licenseTypes.map((license) => (
-                  <option key={license} value={license}>{license}</option>
-                ))}
-              </select>
-            </label>
-            <label className="setting-toggle">
-              <span>
-                <strong>答对自动下一题</strong>
-                <small>答对后等待 0.9 秒自动进入下一题</small>
-              </span>
-              <input
-                type="checkbox"
-                checked={settings.autoNextOnCorrect}
-                onChange={(event) => setSettings((current) => ({ ...current, autoNextOnCorrect: event.target.checked }))}
-              />
-            </label>
-            <label className="setting-toggle">
-              <span>
-                <strong>自动阅读题目</strong>
-                <small>切换题目时自动播放题目朗读</small>
-              </span>
-              <input
-                type="checkbox"
-                checked={settings.autoReadQuestion}
-                onChange={(event) => setSettings((current) => ({ ...current, autoReadQuestion: event.target.checked }))}
-              />
-            </label>
-            <label className="setting-toggle">
-              <span>
-                <strong>自动播放讲解</strong>
-                <small>
-                  {hasExplanationAudio
-                    ? '答题后自动播放讲解音频；没有音频时朗读解析文字'
-                    : '答题后使用浏览器语音自动朗读解析文字'}
-                </small>
-              </span>
-              <input
-                type="checkbox"
-                checked={settings.autoPlayExplanation}
-                onChange={(event) => setSettings((current) => ({ ...current, autoPlayExplanation: event.target.checked }))}
-              />
-            </label>
-            <button type="button" className="clear-data-button" onClick={clearLearningData}>清空本地学习数据</button>
-          </section>
-          </>
-        )}
-        {practiceMode === 'special' && (
-          <SpecialPracticePicker
-            selectedType={specialQuestionType}
-            counts={specialQuestionCounts}
-            onSelect={chooseSpecialQuestionType}
-          />
-        )}
-        <section className="empty-state-card">
-          {practiceMode === 'wrong'
-            ? '错题本暂为空，答错题目后会自动加入。'
-              : practiceMode === 'favorite'
-                ? '收藏夹暂为空，请先收藏需要复习的题目。'
-                : practiceMode === 'special'
-                  ? '当前题型暂无题目，请选择其他专项题型。'
-                  : '当前驾照类型暂无题目，请选择其他类型。'}
-        </section>
-      </main>
-    );
-  }
-
   const isCorrect = currentQuestion
     ? isQuestionAnswerCorrect(currentQuestion, selectedIds)
     : false;
   const answerLabel = currentQuestion?.answers.join('、') ?? '';
+  const favoriteQuestions = filterQuestionsByIds(questionData, progress.favoriteIds);
+  const questionKey = [
+    progress.category,
+    practiceMode,
+    currentQuestion?.id ?? '',
+    specialQuestionType,
+    selectedChapter ?? '',
+    wrongFilter,
+  ].join('|');
+
+  if (previousQuestionKey !== questionKey) {
+    setPreviousQuestionKey(questionKey);
+    setSelectedIds([]);
+    setShowResult(false);
+  }
 
   return (
     <main className="study-shell">
@@ -1032,7 +483,7 @@ function App() {
           mode={mode}
           practiceMode={practiceMode}
           specialQuestionType={specialQuestionType}
-          wrongCount={progress.wrongIds.length}
+          wrongCount={wrongIds.length}
           favoriteCount={progress.favoriteIds.length}
           onSelectPractice={showPracticeList}
           onSelectRandom={startRandomPractice}
@@ -1052,109 +503,86 @@ function App() {
       </header>
 
       {showSettings && (
-        <>
-        <button type="button" className="settings-backdrop" aria-label="关闭设置" onClick={() => setShowSettings(false)} />
-        <section className="settings-panel" id="practice-settings" aria-label="练习设置">
-          <div className="settings-panel-header">
-            <h2>设置</h2>
-            <button type="button" className="settings-close" onClick={() => setShowSettings(false)}>关闭</button>
-          </div>
-          <label className="setting-select">
-            <span>驾照类型</span>
-            <select
-              value={progress.licenseType}
-              disabled={mode === 'exam'}
-              onChange={(event) => chooseLicense(event.target.value as LicenseType)}
-            >
-              {licenseTypes.map((license) => (
-                <option key={license} value={license}>{license}</option>
-              ))}
-            </select>
-          </label>
-          {mode === 'exam' && <p className="settings-note">考试进行中，暂不能切换驾照类型。</p>}
-          <label className="setting-toggle">
-            <span>
-              <strong>答对自动下一题</strong>
-              <small>答对后等待 0.9 秒自动进入下一题</small>
-            </span>
-            <input
-              type="checkbox"
-              checked={settings.autoNextOnCorrect}
-              onChange={(event) => setSettings((current) => ({ ...current, autoNextOnCorrect: event.target.checked }))}
-            />
-          </label>
-          <label className="setting-toggle">
-            <span>
-              <strong>自动阅读题目</strong>
-              <small>切换题目时自动播放题目朗读</small>
-            </span>
-            <input
-              type="checkbox"
-              checked={settings.autoReadQuestion}
-              onChange={(event) => setSettings((current) => ({ ...current, autoReadQuestion: event.target.checked }))}
-            />
-          </label>
-          <label className="setting-toggle">
-            <span>
-              <strong>自动播放讲解</strong>
-              <small>
-                {hasExplanationAudio
-                  ? '答题后自动播放讲解音频；没有音频时朗读解析文字'
-                  : '答题后使用浏览器语音自动朗读解析文字'}
-              </small>
-            </span>
-            <input
-              type="checkbox"
-              checked={settings.autoPlayExplanation}
-              onChange={(event) => setSettings((current) => ({ ...current, autoPlayExplanation: event.target.checked }))}
-            />
-          </label>
-          <div className="exam-history">
-            <div className="exam-history-heading">
-              <strong>考试记录（最近 20 次）</strong>
-              {examHistory.length > 0 && (
-                <button type="button" onClick={() => setExamHistory([])}>清除记录</button>
-              )}
-            </div>
-            {examHistory.length === 0 ? (
-              <p>暂无考试记录</p>
-            ) : (
-              examHistory.slice(0, 5).map((record) => (
-                <div className="exam-history-row" key={record.id}>
-                  <span>{record.licenseType} · {record.score} 分</span>
-                  <span>{new Date(record.createdAt).toLocaleString()}</span>
-                </div>
-              ))
-            )}
-          </div>
-          <button type="button" className="clear-data-button" onClick={clearLearningData}>清空本地学习数据</button>
-        </section>
-        </>
+        <SettingsPanel
+          category={progress.category}
+          settings={settings}
+          examHistory={examHistory}
+          isExamActive={mode === 'exam'}
+          hasExplanationAudio={hasExplanationAudio}
+          onClose={() => setShowSettings(false)}
+          onSelectCategory={chooseCategory}
+          onSettingChange={(changes) => setSettings((current) => ({ ...current, ...changes }))}
+          onClearExamHistory={() => setExamHistory([])}
+          onClearFavorites={clearFavorites}
+          onClearLearningData={clearLearningData}
+        />
       )}
 
       {mode === 'exam' ? (
         <ExamScreen
           questions={questions}
-          licenseType={progress.licenseType}
+          category={progress.category}
           autoReadQuestion={settings.autoReadQuestion}
-          onExit={() => setMode('practice')}
-          onWrongRecorded={(wrongIds) => setProgress((current) => ({
-            ...current,
-            wrongIds: [...new Set([...current.wrongIds, ...wrongIds])],
-          }))}
+          initialSession={examSession}
+          onSessionChange={setExamSession}
+          onExit={() => {
+            clearExamSession();
+            setExamSession(null);
+            setMode('practice');
+          }}
+          onWrongRecorded={(wrongAnswerIds) => setWrongRecords((current) =>
+            recordWrongAnswers(current, wrongAnswerIds.map((id) => ({ id, count: 1 }))))}
           onExamRecorded={(record) => setExamHistory((current) => [record, ...current].slice(0, 20))}
           onReviewWrong={() => {
+            clearExamSession();
+            setExamSession(null);
             setMode('practice');
             setPracticeMode('wrong');
           }}
         />
-      ) : (
+      ) : currentQuestion ? (
         <>
           {practiceMode === 'special' && (
             <SpecialPracticePicker
               selectedType={specialQuestionType}
               counts={specialQuestionCounts}
               onSelect={chooseSpecialQuestionType}
+            />
+          )}
+          {practiceMode === 'chapter' && (
+            <ChapterPicker
+              counts={chapterQuestionCounts}
+              selectedChapter={selectedChapter}
+              onSelect={(chapter) => {
+                setSelectedChapter(chapter);
+                setWrongIndex(0);
+                setSelectedIds([]);
+                setShowResult(false);
+              }}
+            />
+          )}
+          {practiceMode === 'favorite' && (
+            <FavoriteManager
+              questions={favoriteQuestions}
+              selectedIds={selectedFavoriteIds}
+              onToggle={toggleFavoriteSelection}
+              onSelectAll={toggleSelectAllFavorites}
+              onClearSelected={removeSelectedFavorites}
+            />
+          )}
+          {practiceMode === 'wrong' && (
+            <WrongBookPanel
+              totalCount={wrongBookCounts.all}
+              selectedFilter={wrongFilter}
+              counts={wrongBookCounts}
+              currentRecord={removableWrongId ? wrongRecords[removableWrongId] : undefined}
+              onFilterChange={(filter) => {
+                setWrongFilter(filter);
+                setWrongIndex(0);
+                setSelectedIds([]);
+                setShowResult(false);
+              }}
+              onRemoveCurrent={() => removableWrongId && setWrongRecords((current) => removeWrongRecords(current, [removableWrongId]))}
             />
           )}
           <section className="progress-row" aria-label="练习进度">
@@ -1167,6 +595,10 @@ function App() {
                     ? '收藏夹'
                     : practiceMode === 'special'
                       ? `专项练习 · ${questionTypeOptions.find((option) => option.type === specialQuestionType)?.label}`
+                      : practiceMode === 'chapter'
+                        ? selectedChapter === null
+                          ? '章节练习'
+                          : `章节练习 · 第 ${selectedChapter} 章`
                       : '顺序练习'}
             </span>
             <strong>{activeIndex + 1} / {practiceQuestions.length}</strong>
@@ -1199,45 +631,13 @@ function App() {
           stopPlayback={showResult}
         />
 
-        <div className="options" role="group" aria-label="答案选项">
-          {currentQuestion.options.length > 0 ? currentQuestion.options.map((option) => {
-            const isSelected = selectedIds.includes(option.id);
-            const isCorrectOption = showResult && currentQuestion.answers.includes(option.id);
-            const isWrongSelection = showResult && isSelected && !currentQuestion.answers.includes(option.id);
-            return (
-              <button
-                key={option.id}
-                type="button"
-                className={[
-                  'option',
-                  isSelected ? 'selected' : '',
-                  isCorrectOption ? 'correct' : '',
-                  isWrongSelection ? 'wrong' : '',
-                ].filter(Boolean).join(' ')}
-                onClick={() => toggleOption(option.id)}
-                aria-pressed={isSelected}
-              >
-                <span className="option-id">{option.id}</span>
-                <span>{option.text.replace(/^[A-D]:\s*/, '')}</span>
-              </button>
-            );
-          }) : (
-            <div className="judgment-options">
-              {['对', '错'].map((option) => (
-                <button
-                  key={option}
-                  type="button"
-                  className={selectedIds.includes(option) ? 'option selected' : 'option'}
-                  onClick={() => toggleOption(option)}
-                  aria-pressed={selectedIds.includes(option)}
-                >
-                  {option}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-
+        <QuestionOptions
+          question={currentQuestion}
+          selectedIds={selectedIds}
+          ariaLabel="答案选项"
+          showResult={showResult}
+          onSelect={toggleOption}
+        />
         {!showResult ? (
           <button type="button" className="submit-button" onClick={submitAnswer} disabled={selectedIds.length === 0}>
             确认答案
@@ -1263,6 +663,60 @@ function App() {
             <button type="button" onClick={() => moveQuestion(-1)} disabled={activeIndex === 0}>上一题</button>
             <button type="button" onClick={() => moveQuestion(1)} disabled={activeIndex >= practiceQuestions.length - 1}>下一题</button>
           </nav>
+        </>
+      ) : (
+        <>
+          {practiceMode === 'special' && (
+            <SpecialPracticePicker
+              selectedType={specialQuestionType}
+              counts={specialQuestionCounts}
+              onSelect={chooseSpecialQuestionType}
+            />
+          )}
+          {practiceMode === 'chapter' && (
+            <ChapterPicker
+              counts={chapterQuestionCounts}
+              selectedChapter={selectedChapter}
+              onSelect={(chapter) => {
+                setSelectedChapter(chapter);
+                setWrongIndex(0);
+                setSelectedIds([]);
+                setShowResult(false);
+              }}
+            />
+          )}
+          {practiceMode === 'favorite' && (
+            <FavoriteManager
+              questions={favoriteQuestions}
+              selectedIds={selectedFavoriteIds}
+              onToggle={toggleFavoriteSelection}
+              onSelectAll={toggleSelectAllFavorites}
+              onClearSelected={removeSelectedFavorites}
+            />
+          )}
+          {practiceMode === 'wrong' && (
+            <WrongBookPanel
+              totalCount={wrongBookCounts.all}
+              selectedFilter={wrongFilter}
+              counts={wrongBookCounts}
+              onFilterChange={(filter) => {
+                setWrongFilter(filter);
+                setWrongIndex(0);
+                setSelectedIds([]);
+                setShowResult(false);
+              }}
+              onRemoveCurrent={() => removableWrongId && setWrongRecords((current) => removeWrongRecords(current, [removableWrongId]))}
+            />
+          )}
+          <section className="empty-state-card">
+            {practiceMode === 'wrong'
+              ? '错题本暂为空，答错题目后会自动加入。'
+              : practiceMode === 'favorite'
+                ? '收藏夹暂为空，请先收藏需要复习的题目。'
+                : practiceMode === 'special'
+                  ? '当前题型暂无题目，请选择其他专项题型。'
+                  : '当前学习分类暂无题目，请选择其他分类。'}
+          </section>
         </>
       )}
     </main>

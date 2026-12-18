@@ -1,10 +1,17 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import {
+  buildImportReport,
+  normalizeLicenseTypes,
+  selectQuestionsWithAnswers,
+  UNRESOLVED_LICENSE_TYPE,
+} from './bank-tools.mjs';
 
 const projectRoot = process.cwd();
 const csvPath = path.join(projectRoot, 'question_bank.csv');
 const imageMapPath = path.join(projectRoot, 'imgmap.csv');
 const outputPath = path.join(projectRoot, 'src', 'data', 'questions.json');
+const onlyValidate = process.argv.includes('--validate-only');
 
 function parseCsv(input) {
   const rows = [];
@@ -42,38 +49,6 @@ function parseCsv(input) {
   return rows.map((values) =>
     Object.fromEntries(headers.map((header, index) => [header, (values[index] ?? '').trim()])),
   );
-}
-
-const categoryLicenseMap = {
-  c1: 'C1',
-  c2: 'C2',
-  c3: 'C3',
-  c4: 'C4',
-  c5: 'C5',
-  a1: 'A1',
-  a2: 'A2',
-  a3: 'A3',
-  b1: 'B1',
-  b2: 'B2',
-  d1: 'D',
-  e1: 'E',
-  f1: 'F',
-  h1: 'B1',
-  m1: 'A1',
-  m2: 'A2',
-  w1: 'D',
-  w2: 'E',
-};
-
-function normalizeLicenseTypes(categoryText) {
-  const aliases = categoryText
-    .split(',')
-    .map((value) => value.trim().toLowerCase())
-    .filter(Boolean);
-  const mapped = aliases
-    .map((alias) => categoryLicenseMap[alias])
-    .filter((license, index, licenses) => license && licenses.indexOf(license) === index);
-  return mapped.length > 0 ? mapped : ['C1'];
 }
 
 function findImage(questionId, imageMap, imageFiles) {
@@ -135,8 +110,12 @@ const imageFiles = scanFiles(path.join(projectRoot, 'img')).map((file) => path.r
 const audioFiles = new Set(
   scanFiles(path.join(projectRoot, 'audio')).map((file) => path.basename(file, path.extname(file))),
 );
+const generatedAudioIdPattern = /^\d+(?:-exp)?$/;
+const generatedAudioIds = new Set(
+  [...audioFiles].filter((name) => generatedAudioIdPattern.test(name)),
+);
 
-const questions = rows.map((row) => {
+const importedQuestions = rows.map((row) => {
   const options = ['A', 'B', 'C', 'D']
     .filter((key) => row[key])
     .map((key) => ({ id: key, text: row[key].replace(new RegExp(`^${key}:\\s*`), '') }));
@@ -144,6 +123,10 @@ const questions = rows.map((row) => {
   const narrationAudio = audioFiles.has(row['id'])
     ? `/audio/${row['id']}.mp3`
     : undefined;
+  const explanationAudio = generatedAudioIds.has(`${row['id']}-exp`)
+    ? `/audio/${row['id']}-exp.mp3`
+    : undefined;
+  const { licenseTypes, unknownCategories } = normalizeLicenseTypes(row['分类标记']);
 
   return {
     id: row['id'],
@@ -158,18 +141,49 @@ const questions = rows.map((row) => {
       .split(',')
       .map((category) => category.trim())
       .filter(Boolean),
-    licenseTypes: normalizeLicenseTypes(row['分类标记']),
+    licenseTypes: licenseTypes.length > 0 ? licenseTypes : [UNRESOLVED_LICENSE_TYPE],
+    licenseTypesPending: licenseTypes.length === 0,
+    unknownCategories,
     media: {
       stemImage,
       narrationAudio,
-      explanationAudio: undefined,
+      explanationAudio,
     },
   };
 });
 
-fs.mkdirSync(path.dirname(outputPath), { recursive: true });
-fs.writeFileSync(outputPath, `${JSON.stringify(questions, null, 2)}\n`);
+const importReport = buildImportReport(importedQuestions);
+const questions = selectQuestionsWithAnswers(importedQuestions).map(
+  ({ licenseTypesPending: _licenseTypesPending, unknownCategories: _unknownCategories, ...question }) => question,
+);
 
-console.log(`Imported ${questions.length} questions`);
-console.log(`With images: ${questions.filter((question) => question.media.stemImage).length}`);
-console.log(`With narration: ${questions.filter((question) => question.media.narrationAudio).length}`);
+console.log(JSON.stringify({
+  sourceRows: rows.length,
+  imported: questions.length,
+  skippedRows: importedQuestions.length - questions.length,
+  withImages: questions.filter((question) => question.media.stemImage).length,
+  withNarration: questions.filter((question) => question.media.narrationAudio).length,
+  ...importReport,
+  unknownCategories: [...new Set(importedQuestions.flatMap((question) => question.unknownCategories))],
+  pendingLicenseTypes: questions.filter((question) =>
+    question.licenseTypes.length === 1 && question.licenseTypes[0] === UNRESOLVED_LICENSE_TYPE,
+  ).length,
+}, null, 2));
+
+if (importReport.duplicateIds.length > 0 || importReport.conflictingAnswers.length > 0) {
+  throw new Error('题库导入检查失败，现有题库未写入，请查看导入报告');
+}
+
+if (onlyValidate) {
+  console.log('验证模式完成，未写入题库文件');
+  process.exit(0);
+}
+
+fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+if (fs.existsSync(outputPath)) {
+  const backupPath = `${outputPath}.backup`;
+  fs.copyFileSync(outputPath, backupPath);
+  console.log(`Backup: ${path.relative(projectRoot, backupPath)}`);
+}
+fs.writeFileSync(outputPath, `${JSON.stringify(questions, null, 2)}\n`);
+console.log(` Wrote ${path.relative(projectRoot, outputPath)}`);

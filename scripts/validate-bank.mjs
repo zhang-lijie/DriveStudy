@@ -23,7 +23,7 @@ for (const question of questions) {
   if (!question.stem) problems.push(`题干为空：${question.id}`);
   if (!question.explanation) problems.push(`解析为空：${question.id}`);
   if (!question.answers?.length) problems.push(`答案为空：${question.id}`);
-  if (!question.licenseTypes?.length) problems.push(`驾照类型为空：${question.id}`);
+  if (!question.licenseTypes?.length) problems.push(`学习分类为空：${question.id}`);
 
   if (question.media?.stemImage) {
     const imagePath = path.join(projectRoot, 'public', question.media.stemImage.replace(/^\/+/, ''));
