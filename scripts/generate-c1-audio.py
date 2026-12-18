@@ -79,7 +79,7 @@ async def main():
     if args.limit is not None:
         tasks = tasks[: args.limit]
 
-    audio_dir = root / "audio"
+    audio_dir = root / "public" / "audio"
     audio_dir.mkdir(exist_ok=True)
     semaphore = asyncio.Semaphore(MAX_PARALLEL)
     counts = {"generated": 0, "skipped": 0, "empty": 0, "failed": 0}

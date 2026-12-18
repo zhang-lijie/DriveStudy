@@ -61,7 +61,7 @@ def main():
     args = parser.parse_args()
 
     root = Path(__file__).resolve().parent.parent
-    audio_dir = root / "audio"
+    audio_dir = root / "public" / "audio"
     files = sorted(audio_dir.glob("*.mp3"))
     before = sum(path.stat().st_size for path in files)
     ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()

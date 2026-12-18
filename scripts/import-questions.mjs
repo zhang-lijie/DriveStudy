@@ -108,7 +108,7 @@ const imageMap = fs.existsSync(imageMapPath)
   : [];
 const imageFiles = scanFiles(path.join(projectRoot, 'img')).map((file) => path.relative(projectRoot, file));
 const audioFiles = new Set(
-  scanFiles(path.join(projectRoot, 'audio')).map((file) => path.basename(file, path.extname(file))),
+  scanFiles(path.join(projectRoot, 'public', 'audio')).map((file) => path.basename(file, path.extname(file))),
 );
 const generatedAudioIdPattern = /^\d+(?:-exp)?$/;
 const generatedAudioIds = new Set(
