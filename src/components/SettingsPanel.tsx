@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { getCategoryLabel, selectableLearningCategories } from '../domain/constants';
 import type { LearningCategory } from '../domain/question';
 import { type ResolvedTheme } from '../hooks/useTheme';
@@ -32,10 +33,32 @@ export function SettingsPanel({
   onClearFavorites: () => void;
   onClearLearningData: () => void;
 }) {
+  const panelRef = useRef<HTMLElement>(null);
+
+  // 点击面板和设置按钮以外区域时关闭；Esc 同样关闭。
+  useEffect(() => {
+    function onPointerDown(event: PointerEvent) {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      if (panelRef.current?.contains(target)) return;
+      if (target instanceof Element && target.closest('.settings-toggle')) return;
+      onClose();
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') onClose();
+    }
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [onClose]);
+
   return (
     <>
       <button type="button" className="settings-backdrop" aria-label="关闭设置" onClick={onClose} />
-      <section className="settings-panel" id="practice-settings" aria-label="练习设置">
+      <section ref={panelRef} className="settings-panel" id="practice-settings" aria-label="练习设置">
         <div className="settings-panel-header">
           <h2>设置</h2>
           <button type="button" className="settings-close" onClick={onClose}>关闭</button>
