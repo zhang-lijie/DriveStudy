@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AudioPlayer } from '../../components/AudioPlayer';
 import { QuestionOptions } from '../../components/QuestionOptions';
+import { GlassButton, GlassCard } from '@/components/liquid-glass';
 import { getExamRule } from '../../data/examRules';
 import { calculateScore, getCategoryLabel, getExamConfig, isExamRuleConfirmed, isPassed, summarizeExamAnswers } from '../../domain/exam';
 import { pickRandomQuestions } from '../../domain/practice';
@@ -151,15 +152,23 @@ export function ExamScreen({
         <h2 id="submit-confirm-title">确认交卷？</h2>
         <p>还有 {examSummary.unansweredCount} 道题未作答。</p>
         <div className="result-actions">
-          <button type="button" className="secondary-button" onClick={() => setShowSubmitConfirm(false)}>
+          <GlassButton
+            material="tinted"
+            className="bg-slate-500 text-white"
+            onClick={() => setShowSubmitConfirm(false)}
+          >
             继续答题
-          </button>
-          <button type="button" onClick={() => {
-            setShowSubmitConfirm(false);
-            finishExam('submitted');
-          }}>
+          </GlassButton>
+          <GlassButton
+            material="tinted"
+            className="bg-blue-600 text-white"
+            onClick={() => {
+              setShowSubmitConfirm(false);
+              finishExam('submitted');
+            }}
+          >
             确认交卷
-          </button>
+          </GlassButton>
         </div>
       </section>
     );
@@ -181,11 +190,17 @@ export function ExamScreen({
           <div><dt>未答</dt><dd>{result.unansweredCount}</dd></div>
         </dl>
         <div className="result-actions">
-          <button type="button" className="secondary-button" onClick={onExit}>返回练习</button>
+          <GlassButton material="tinted" className="bg-slate-500 text-white" onClick={onExit}>
+            返回练习
+          </GlassButton>
           {result.wrongCount > 0 && (
-            <button type="button" onClick={onReviewWrong}>查看错题本</button>
+            <GlassButton material="tinted" className="bg-blue-600 text-white" onClick={onReviewWrong}>
+              查看错题本
+            </GlassButton>
           )}
-          <button type="button" onClick={restartExam}>重新考试</button>
+          <GlassButton material="tinted" className="bg-slate-500 text-white" onClick={restartExam}>
+            重新考试
+          </GlassButton>
         </div>
       </section>
     );
@@ -206,7 +221,7 @@ export function ExamScreen({
             剩余 {String(minutes).padStart(2, '0')}:{String(seconds).padStart(2, '0')}
           </strong>
         </div>
-        <article className="question-card">
+        <GlassCard className="question-card">
           <div className="question-heading">
             <span className="question-kind">第 {currentIndex + 1} 题</span>
             <button
@@ -237,10 +252,24 @@ export function ExamScreen({
             ariaLabel="考试答案选项"
             onSelect={toggleAnswer}
           />
-        </article>
+        </GlassCard>
         <div className="exam-navigation">
-          <button type="button" onClick={() => setCurrentIndex((index) => Math.max(0, index - 1))} disabled={currentIndex === 0}>上一题</button>
-          <button type="button" onClick={() => setCurrentIndex((index) => Math.min(examQuestions.length - 1, index + 1))} disabled={currentIndex === examQuestions.length - 1}>下一题</button>
+          <GlassButton
+            material="tinted"
+            className="exam-nav-button bg-slate-700 text-white"
+            onClick={() => setCurrentIndex((index) => Math.max(0, index - 1))}
+            disabled={currentIndex === 0}
+          >
+            上一题
+          </GlassButton>
+          <GlassButton
+            material="tinted"
+            className="exam-nav-button bg-slate-700 text-white"
+            onClick={() => setCurrentIndex((index) => Math.min(examQuestions.length - 1, index + 1))}
+            disabled={currentIndex === examQuestions.length - 1}
+          >
+            下一题
+          </GlassButton>
         </div>
       </div>
 
@@ -265,7 +294,13 @@ export function ExamScreen({
             </button>
           ))}
         </div>
-        <button type="button" className="submit-exam" onClick={requestSubmitExam}>交卷</button>
+        <GlassButton
+          material="tinted"
+          className="submit-exam bg-blue-600 text-white"
+          onClick={requestSubmitExam}
+        >
+          交卷
+        </GlassButton>
       </aside>
     </section>
   );
