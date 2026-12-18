@@ -11,6 +11,7 @@ import { AudioPlayer } from './components/AudioPlayer';
 import { PracticeNavigation, type PracticeList } from './components/PracticeNavigation';
 import { SettingsPanel } from './components/SettingsPanel';
 import { QuestionOptions } from './components/QuestionOptions';
+import { GlassButton, GlassCard } from '@/components/liquid-glass';
 import { ExamScreen } from './features/exam/ExamScreen';
 import { clearExamSession, loadExamSession } from './features/exam/examSession';
 import { SpecialPracticePicker } from './features/practice/SpecialPracticePicker';
@@ -482,7 +483,6 @@ function App() {
         <PracticeNavigation
           mode={mode}
           practiceMode={practiceMode}
-          specialQuestionType={specialQuestionType}
           wrongCount={wrongIds.length}
           favoriteCount={progress.favoriteIds.length}
           onSelectPractice={showPracticeList}
@@ -490,15 +490,16 @@ function App() {
           onSelectExam={startExam}
         />
         <div className={`top-actions${showSettings ? ' settings-open' : ''}`}>
-          <button
-            type="button"
-            className="settings-button"
+          <GlassButton
+            size="sm"
+            material="tinted"
+            className="bg-white text-neutral-700"
             onClick={() => setShowSettings((current) => !current)}
             aria-expanded={showSettings}
             aria-controls="practice-settings"
           >
             设置
-          </button>
+          </GlassButton>
         </div>
       </header>
 
@@ -607,7 +608,7 @@ function App() {
             </span>
           </section>
 
-          <section className="question-card" aria-live="polite">
+          <GlassCard className="question-card" aria-live="polite">
         <div className="question-heading">
           <span className="question-kind">
             {currentQuestion.type === 'judgment' ? '判断题' : currentQuestion.type === 'multiple' ? '多选题' : '单选题'}
@@ -639,9 +640,15 @@ function App() {
           onSelect={toggleOption}
         />
         {!showResult ? (
-          <button type="button" className="submit-button" onClick={submitAnswer} disabled={selectedIds.length === 0}>
+          <GlassButton
+            size="lg"
+            material="tinted"
+            className="w-full rounded-xl bg-blue-600 text-white"
+            onClick={submitAnswer}
+            disabled={selectedIds.length === 0}
+          >
             确认答案
-          </button>
+          </GlassButton>
         ) : (
           <aside className={isCorrect ? 'answer-feedback correct-feedback' : 'answer-feedback wrong-feedback'}>
             <strong>{isCorrect ? '回答正确' : '回答错误'}</strong>
@@ -657,11 +664,25 @@ function App() {
             />
           </aside>
         )}
-          </section>
+          </GlassCard>
 
           <nav className="question-nav" aria-label="题目导航">
-            <button type="button" onClick={() => moveQuestion(-1)} disabled={activeIndex === 0}>上一题</button>
-            <button type="button" onClick={() => moveQuestion(1)} disabled={activeIndex >= practiceQuestions.length - 1}>下一题</button>
+            <GlassButton
+              material="tinted"
+              className="question-nav-button bg-slate-700 text-white"
+              onClick={() => moveQuestion(-1)}
+              disabled={activeIndex === 0}
+            >
+              上一题
+            </GlassButton>
+            <GlassButton
+              material="tinted"
+              className="question-nav-button bg-slate-700 text-white"
+              onClick={() => moveQuestion(1)}
+              disabled={activeIndex >= practiceQuestions.length - 1}
+            >
+              下一题
+            </GlassButton>
           </nav>
         </>
       ) : (

@@ -119,7 +119,7 @@ function renderApp() {
 }
 
 async function openMenuItem(name: RegExp) {
-  fireEvent.click(await screen.findByRole('menuitem', { name }));
+  fireEvent.click(await screen.findByRole('radio', { name }));
 }
 
 function getPracticeOptions() {
@@ -365,7 +365,7 @@ describe('模拟考试', () => {
   it('超时交卷时未答题不会进入错题本', async () => {
     saveProgress();
     renderApp();
-    await screen.findByRole('menuitem', { name: /模拟考试/ });
+    await screen.findByRole('radio', { name: /模拟考试/ });
 
     const intervalCallbacks: Array<() => void> = [];
     vi.spyOn(window, 'setInterval').mockImplementation((handler) => {
@@ -374,7 +374,7 @@ describe('模拟考试', () => {
     });
     const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(0);
 
-    fireEvent.click(screen.getByRole('menuitem', { name: /模拟考试/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /模拟考试/ }));
     expect(screen.getByRole('group', { name: '考试答案选项' })).toBeInTheDocument();
 
     nowSpy.mockReturnValue(45 * 60 * 1000);
